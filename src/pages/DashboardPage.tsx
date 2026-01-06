@@ -1,16 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, Container, Fab, Grid, Tooltip, Typography } from "@mui/material";
-import {
-    Add,
-    RadioButtonUnchecked,
-    PlayCircle,
-    RateReview,
-    CheckCircle
-} from "@mui/icons-material";
+import { Box, Container, Fab, Grid, Tooltip, Typography, Snackbar, Alert } from "@mui/material";
+import { Add, RadioButtonUnchecked, PlayCircle, FactCheck, CheckCircle } from "@mui/icons-material";
+import { DragDropContext, type DropResult } from "@hello-pangea/dnd";
+
 import { useAuth } from "../auth/AuthContext";
+import { authApi, type IdentityUser } from "../auth/auth.api";
 import { tasksApi } from "../tasks/tasks.api";
 import type { Task, TaskStatus } from "../tasks/types";
+
 import { AppHeader } from "../components/AppHeader";
+import { StatisticsCards } from "../components/StatisticsCards";
 import { FiltersToolbar } from "../components/FiltersToolbar";
 import { KanbanColumn } from "../components/KanbanColumn";
 import { CreateTaskDialog, type CreateTaskForm } from "../components/CreateTaskDialog";
@@ -18,8 +17,12 @@ import { EditTaskDialog } from "../components/EditTaskDialog";
 
 const DEFAULT_PROJECT_ID = "00000000-0000-0000-0000-000000000001";
 
+function isTaskStatus(v: string): v is TaskStatus {
+    return v === "NEASIGNAT" || v === "IN_PROGRES" || v === "IN_REVIZUIRE" || v === "TERMINAT";
+}
+
 export default function DashboardPage() {
-    const { user, logout } = useAuth();
+    const { user, logout, accessToken } = useAuth();
 
     const [tasks, setTasks] = useState<Task[]>([]);
     const [searchQuery, setSearchQuery] = useState("");
@@ -29,40 +32,63 @@ export default function DashboardPage() {
     const [editing, setEditing] = useState<Task | null>(null);
     const [isLoading, setIsLoading] = useState(true);
 
+    const [toast, setToast] = useState<string>("");
+
+    const [users, setUsers] = useState<IdentityUser[]>([]);
+    const [usersError, setUsersError] = useState<string>("");
+
     const [newTask, setNewTask] = useState<CreateTaskForm>({
-        projectId: DEFAULT_PROJECT_ID,
         title: "",
         description: "",
         difficulty: 3,
-        urgency: 3
+        urgency: 3,
+        assigneeId: null
     });
 
-    const load = async () => {
+    const loadTasks = async () => {
         setIsLoading(true);
         try {
             const data = await tasksApi.getAll();
             setTasks(Array.isArray(data) ? data : []);
         } catch (e) {
             console.error(e);
+            setToast(e instanceof Error ? e.message : "Failed to load tasks");
             setTasks([]);
         } finally {
             setIsLoading(false);
         }
     };
 
+    const loadUsers = async () => {
+        if (!accessToken) return;
+        setUsersError("");
+        try {
+            const res = await authApi.getUsers(accessToken);
+            setUsers(Array.isArray(res.users) ? res.users : []);
+        } catch (e) {
+            setUsers([]);
+            setUsersError(e instanceof Error ? e.message : "Failed to load users");
+        }
+    };
+
     useEffect(() => {
         if (!user) return;
-        load();
+        loadTasks();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user]);
+
+    useEffect(() => {
+        if (!accessToken) return;
+        if (!createOpen && !editing) return;
+        loadUsers();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [accessToken, createOpen, Boolean(editing)]);
 
     const filtered = useMemo(() => {
         const q = searchQuery.toLowerCase();
         return tasks.filter((t) => {
             const matchesSearch =
-                t.title.toLowerCase().includes(q) ||
-                (t.description ?? "").toLowerCase().includes(q);
-
+                t.title.toLowerCase().includes(q) || (t.description ?? "").toLowerCase().includes(q);
             const matchesStatus = statusFilter === "ALL" || t.status === statusFilter;
             return matchesSearch && matchesStatus;
         });
@@ -78,43 +104,128 @@ export default function DashboardPage() {
         [filtered]
     );
 
-    const createTask = async () => {
-        if (!newTask.projectId.trim()) return;
-        if (!newTask.title.trim()) return;
-        if (!newTask.description.trim()) return;
+    const stats = useMemo(
+        () => ({
+            total: tasks.length,
+            inProgress: tasks.filter((t) => t.status === "IN_PROGRES").length,
+            completed: tasks.filter((t) => t.status === "TERMINAT").length
+        }),
+        [tasks]
+    );
 
-        await tasksApi.create(newTask);
-        setCreateOpen(false);
-        setNewTask({
-            projectId: DEFAULT_PROJECT_ID,
-            title: "",
-            description: "",
-            difficulty: 3,
-            urgency: 3
-        });
-        await load();
+    const openEdit = async (t: Task) => {
+        try {
+            const full = await tasksApi.getById(t.id);
+            setEditing(full);
+        } catch {
+            setEditing(t);
+        }
     };
 
-    const saveTask = async (patch: {
+    const createTask = async () => {
+        try {
+            const created = await tasksApi.create({
+                projectId: DEFAULT_PROJECT_ID,
+                title: newTask.title,
+                description: newTask.description,
+                difficulty: newTask.difficulty,
+                urgency: newTask.urgency
+            });
+
+            if (newTask.assigneeId) {
+                await tasksApi.assign(created.id, newTask.assigneeId);
+            }
+
+            setCreateOpen(false);
+            setNewTask({ title: "", description: "", difficulty: 3, urgency: 3, assigneeId: null });
+            await loadTasks();
+        } catch (e) {
+            console.error(e);
+            setToast(e instanceof Error ? e.message : "Create failed");
+        }
+    };
+
+    const saveTaskFromDialog = async (patch: {
         title: string;
         description: string;
         difficulty: number;
         urgency: number;
         status: TaskStatus;
+        assigneeId: string | null;
     }) => {
         if (!editing) return;
 
-        await tasksApi.updateDetails(editing.id, {
-            title: patch.title,
-            description: patch.description,
-            difficulty: patch.difficulty,
-            urgency: patch.urgency
-        });
+        try {
+            await tasksApi.updateDetails(editing.id, {
+                title: patch.title,
+                description: patch.description,
+                difficulty: patch.difficulty,
+                urgency: patch.urgency
+            });
 
-        await tasksApi.setStatus(editing.id, patch.status);
+            const prevAssignee = editing.assigneeId ?? null;
+            const nextAssignee = patch.assigneeId ?? null;
 
-        setEditing(null);
-        await load();
+            if (prevAssignee !== nextAssignee) {
+                if (nextAssignee) await tasksApi.assign(editing.id, nextAssignee);
+                else await tasksApi.unassign(editing.id);
+            }
+
+            if (editing.status !== patch.status) {
+                await tasksApi.setStatus(editing.id, patch.status);
+            }
+
+            setEditing(null);
+            await loadTasks();
+        } catch (e) {
+            console.error(e);
+            setToast(e instanceof Error ? e.message : "Save failed");
+        }
+    };
+
+    const applyTransition = async (taskId: string, toStatus: TaskStatus) => {
+        const current = await tasksApi.getById(taskId);
+
+        if (toStatus === "NEASIGNAT") {
+            await tasksApi.unassign(taskId);
+            await tasksApi.setStatus(taskId, "NEASIGNAT");
+            return;
+        }
+
+        if (toStatus === "IN_PROGRES") {
+            if (!current.assigneeId) {
+                if (!user?.id) throw new Error("Missing current user id (UUID)");
+                await tasksApi.assign(taskId, user.id);
+            }
+            await tasksApi.setStatus(taskId, "IN_PROGRES");
+            return;
+        }
+
+        await tasksApi.setStatus(taskId, toStatus);
+    };
+
+    const onDragEnd = async (result: DropResult) => {
+        const { destination, source, draggableId } = result;
+        if (!destination) return;
+
+        const toId = destination.droppableId;
+        const fromId = source.droppableId;
+
+        if (!isTaskStatus(toId) || !isTaskStatus(fromId)) return;
+        if (toId === fromId && destination.index === source.index) return;
+
+        const prev = tasks;
+
+        try {
+            setTasks(prev.map((t) => (t.id === draggableId ? { ...t, status: toId } : t)));
+
+            await applyTransition(draggableId, toId);
+            await loadTasks();
+        } catch (e) {
+            console.error(e);
+            setTasks(prev);
+            setToast(e instanceof Error ? e.message : "Transition failed");
+        }
     };
 
     if (!user) {
@@ -130,11 +241,13 @@ export default function DashboardPage() {
             <AppHeader user={user} onLogout={logout} />
 
             <Container maxWidth="xl" sx={{ py: 4 }}>
+                <StatisticsCards totalTasks={stats.total} inProgressTasks={stats.inProgress} completedTasks={stats.completed} />
+
                 <FiltersToolbar
                     searchQuery={searchQuery}
                     onSearchChange={setSearchQuery}
                     statusFilter={statusFilter}
-                    onStatusFilterChange={setStatusFilter}
+                    onStatusFilterChange={(v) => setStatusFilter(v)}
                 />
 
                 {isLoading ? (
@@ -144,66 +257,72 @@ export default function DashboardPage() {
                         </Typography>
                     </Box>
                 ) : (
-                    <Grid container spacing={3}>
-                        <Grid item xs={12} md={3}>
-                            <KanbanColumn
-                                title="Neasignat"
-                                icon={<RadioButtonUnchecked />}
-                                tasks={byStatus.NEASIGNAT}
-                                onTaskEdit={setEditing}
-                                backgroundColor="linear-gradient(135deg, #f1f5f9 0%, #f8fafc 100%)"
-                                borderColor="#cbd5e1"
-                                iconColor="#64748b"
-                                animationDelay={250}
-                                taskBorderColor="linear-gradient(90deg, #94a3b8 0%, #64748b 100%)"
-                            />
-                        </Grid>
+                    <DragDropContext onDragEnd={onDragEnd}>
+                        <Grid container spacing={3}>
+                            <Grid item xs={12} md={3}>
+                                <KanbanColumn
+                                    droppableId="NEASIGNAT"
+                                    title="Neasignat"
+                                    icon={<RadioButtonUnchecked />}
+                                    tasks={byStatus.NEASIGNAT}
+                                    onTaskEdit={openEdit}
+                                    backgroundColor="linear-gradient(135deg, #f1f5f9 0%, #f8fafc 100%)"
+                                    borderColor="#cbd5e1"
+                                    iconColor="#64748b"
+                                    animationDelay={250}
+                                    taskBorderColor="linear-gradient(90deg, #94a3b8 0%, #64748b 100%)"
+                                />
+                            </Grid>
 
-                        <Grid item xs={12} md={3}>
-                            <KanbanColumn
-                                title="In progres"
-                                icon={<PlayCircle />}
-                                tasks={byStatus.IN_PROGRES}
-                                onTaskEdit={setEditing}
-                                backgroundColor="linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 100%)"
-                                borderColor="#7dd3fc"
-                                iconColor="#0ea5e9"
-                                chipColor="primary"
-                                animationDelay={300}
-                                taskBorderColor="linear-gradient(90deg, #0ea5e9 0%, #06b6d4 100%)"
-                            />
-                        </Grid>
+                            <Grid item xs={12} md={3}>
+                                <KanbanColumn
+                                    droppableId="IN_PROGRES"
+                                    title="In progres"
+                                    icon={<PlayCircle />}
+                                    tasks={byStatus.IN_PROGRES}
+                                    onTaskEdit={openEdit}
+                                    backgroundColor="linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 100%)"
+                                    borderColor="#7dd3fc"
+                                    iconColor="#0ea5e9"
+                                    chipColor="primary"
+                                    animationDelay={350}
+                                    taskBorderColor="linear-gradient(90deg, #0ea5e9 0%, #06b6d4 100%)"
+                                />
+                            </Grid>
 
-                        <Grid item xs={12} md={3}>
-                            <KanbanColumn
-                                title="In revizuire"
-                                icon={<RateReview />}
-                                tasks={byStatus.IN_REVIZUIRE}
-                                onTaskEdit={setEditing}
-                                backgroundColor="linear-gradient(135deg, #fef3c7 0%, #fffbeb 100%)"
-                                borderColor="#f59e0b"
-                                iconColor="#b45309"
-                                chipColor="warning"
-                                animationDelay={350}
-                                taskBorderColor="linear-gradient(90deg, #f59e0b 0%, #d97706 100%)"
-                            />
-                        </Grid>
+                            <Grid item xs={12} md={3}>
+                                <KanbanColumn
+                                    droppableId="IN_REVIZUIRE"
+                                    title="In revizuire"
+                                    icon={<FactCheck />}
+                                    tasks={byStatus.IN_REVIZUIRE}
+                                    onTaskEdit={openEdit}
+                                    backgroundColor="linear-gradient(135deg, #fff7ed 0%, #fffbeb 100%)"
+                                    borderColor="#fdba74"
+                                    iconColor="#f59e0b"
+                                    chipColor="warning"
+                                    animationDelay={450}
+                                    taskBorderColor="linear-gradient(90deg, #f59e0b 0%, #fb7185 100%)"
+                                />
+                            </Grid>
 
-                        <Grid item xs={12} md={3}>
-                            <KanbanColumn
-                                title="Terminat"
-                                icon={<CheckCircle />}
-                                tasks={byStatus.TERMINAT}
-                                onTaskEdit={setEditing}
-                                backgroundColor="linear-gradient(135deg, #d1fae5 0%, #f0fdf4 100%)"
-                                borderColor="#6ee7b7"
-                                iconColor="#10b981"
-                                chipColor="success"
-                                animationDelay={400}
-                                taskBorderColor="linear-gradient(90deg, #10b981 0%, #059669 100%)"
-                            />
+                            <Grid item xs={12} md={3}>
+                                <KanbanColumn
+                                    droppableId="TERMINAT"
+                                    title="Terminat"
+                                    icon={<CheckCircle />}
+                                    tasks={byStatus.TERMINAT}
+                                    onTaskEdit={openEdit}
+                                    backgroundColor="linear-gradient(135deg, #d1fae5 0%, #f0fdf4 100%)"
+                                    borderColor="#6ee7b7"
+                                    iconColor="#10b981"
+                                    chipColor="success"
+                                    animationDelay={550}
+                                    taskBorderColor="linear-gradient(90deg, #10b981 0%, #059669 100%)"
+                                />
+                            </Grid>
                         </Grid>
-                    </Grid>
+                    </DragDropContext>
                 )}
             </Container>
 
@@ -223,14 +342,24 @@ export default function DashboardPage() {
                 onSubmit={createTask}
                 taskData={newTask}
                 onTaskDataChange={setNewTask}
+                users={users}
+                usersError={usersError}
             />
 
             <EditTaskDialog
                 open={Boolean(editing)}
                 task={editing}
+                users={users}
+                usersError={usersError}
                 onClose={() => setEditing(null)}
-                onSave={saveTask}
+                onSave={saveTaskFromDialog}
             />
+
+            <Snackbar open={Boolean(toast)} autoHideDuration={4000} onClose={() => setToast("")}>
+                <Alert severity="error" onClose={() => setToast("")} sx={{ width: "100%" }}>
+                    {toast}
+                </Alert>
+            </Snackbar>
         </Box>
     );
 }

@@ -13,6 +13,12 @@ export type LoginRequest = {
     password: string;
 };
 
+export type IdentityUser = {
+    id: string;
+    username: string;
+    email?: string;
+};
+
 const AUTH_BASE = import.meta.env.VITE_AUTH_BASE ?? "/auth";
 
 export const authApi = {
@@ -52,12 +58,8 @@ export const authApi = {
     },
 
     getUsers(accessToken: string) {
-        return http.get<{
-            usernames: string[];
-        }>(`${AUTH_BASE}/get_users`, {
-            headers: {
-                Authorization: `Bearer ${accessToken}`
-            }
+        return http.get<{ users: IdentityUser[] }>(`${AUTH_BASE}/get_users`, {
+            headers: { Authorization: `Bearer ${accessToken}` }
         });
     }
 };

@@ -11,6 +11,7 @@ export const router = createBrowserRouter([
     { path: "/register", element: <RegisterPage /> },
     {
         path: "/dashboard",
+
         element: (
             <RequireAuth>
                 <DashboardPage />

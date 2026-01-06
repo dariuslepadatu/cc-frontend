@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
     Dialog,
     DialogTitle,
@@ -14,17 +14,29 @@ import {
     Alert
 } from "@mui/material";
 import type { Task, TaskStatus } from "../tasks/types";
+import type { IdentityUser } from "../auth/auth.api";
 
 export function EditTaskDialog({
                                    open,
                                    task,
+                                   users,
+                                   usersError,
                                    onClose,
                                    onSave
                                }: {
     open: boolean;
     task: Task | null;
+    users: IdentityUser[];
+    usersError?: string;
     onClose: () => void;
-    onSave: (patch: { title: string; description: string; difficulty: number; urgency: number; status: TaskStatus }) => void;
+    onSave: (patch: {
+        title: string;
+        description: string;
+        difficulty: number;
+        urgency: number;
+        status: TaskStatus;
+        assigneeId: string | null;
+    }) => void;
 }) {
     const [local, setLocal] = useState<Task | null>(task);
     const [error, setError] = useState<string>("");
@@ -34,37 +46,59 @@ export function EditTaskDialog({
         setError("");
     }, [task]);
 
-    const canSave = Boolean(
-        local &&
-        local.title.trim().length > 0 &&
-        local.description.trim().length > 0 &&
-        local.difficulty >= 1 &&
-        local.difficulty <= 5 &&
-        local.urgency >= 1 &&
-        local.urgency <= 5
-    );
+    const canSave = useMemo(() => {
+        return Boolean(
+            local &&
+            local.title.trim().length > 0 &&
+            local.description.trim().length > 0 &&
+            local.difficulty >= 1 &&
+            local.difficulty <= 5 &&
+            local.urgency >= 1 &&
+            local.urgency <= 5
+        );
+    }, [local]);
 
     const submit = () => {
         if (!local) return;
+
         if (!canSave) {
             setError("Please fill in all required fields. Difficulty/Urgency must be between 1 and 5.");
             return;
         }
+
         onSave({
             title: local.title,
             description: local.description,
             difficulty: local.difficulty,
             urgency: local.urgency,
-            status: local.status
+            status: local.status,
+            assigneeId: local.assigneeId ?? null
         });
     };
 
     return (
-        <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
-            <DialogTitle sx={{ fontWeight: 800, fontSize: "1.5rem" }}>Edit Task</DialogTitle>
+        <Dialog
+            open={open}
+            onClose={onClose}
+            maxWidth="sm"
+            fullWidth
+            PaperProps={{ sx: { borderRadius: 3 } }}
+        >
+            <DialogTitle sx={{ fontWeight: 800, fontSize: "1.5rem" }}>
+                Edit Task
+            </DialogTitle>
 
             <DialogContent>
-                {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+                {error && (
+                    <Alert severity="error" sx={{ mt: 2 }}>
+                        {error}
+                    </Alert>
+                )}
+                {usersError && (
+                    <Alert severity="warning" sx={{ mt: 2 }}>
+                        {usersError}
+                    </Alert>
+                )}
 
                 {local && (
                     <Stack spacing={3} sx={{ mt: 2 }}>
@@ -101,6 +135,28 @@ export function EditTaskDialog({
                         </FormControl>
 
                         <FormControl fullWidth>
+                            <InputLabel>Assignee</InputLabel>
+                            <Select
+                                value={local.assigneeId ?? ""}
+                                onChange={(e) =>
+                                    setLocal({
+                                        ...local,
+                                        assigneeId: e.target.value ? String(e.target.value) : null
+                                    })
+                                }
+                                label="Assignee"
+                            >
+                                <MenuItem value="">Unassigned</MenuItem>
+                                {users.map((u) => (
+                                    <MenuItem key={u.id} value={u.id}>
+                                        {u.username}
+                                        {u.email ? ` (${u.email})` : ""}
+                                    </MenuItem>
+                                ))}
+                            </Select>
+                        </FormControl>
+
+                        <FormControl fullWidth>
                             <InputLabel>Difficulty</InputLabel>
                             <Select
                                 value={local.difficulty}
@@ -108,7 +164,9 @@ export function EditTaskDialog({
                                 label="Difficulty"
                             >
                                 {[1, 2, 3, 4, 5].map((n) => (
-                                    <MenuItem key={n} value={n}>{n}</MenuItem>
+                                    <MenuItem key={n} value={n}>
+                                        {n}
+                                    </MenuItem>
                                 ))}
                             </Select>
                         </FormControl>
@@ -121,12 +179,12 @@ export function EditTaskDialog({
                                 label="Urgency"
                             >
                                 {[1, 2, 3, 4, 5].map((n) => (
-                                    <MenuItem key={n} value={n}>{n}</MenuItem>
+                                    <MenuItem key={n} value={n}>
+                                        {n}
+                                    </MenuItem>
                                 ))}
                             </Select>
                         </FormControl>
-
-                        {/* Assign/Unassign dezactivat până când identity returnează UUID-uri pentru users */}
                     </Stack>
                 )}
             </DialogContent>
@@ -135,7 +193,12 @@ export function EditTaskDialog({
                 <Button onClick={onClose} sx={{ borderRadius: 2 }}>
                     Cancel
                 </Button>
-                <Button onClick={submit} variant="contained" sx={{ borderRadius: 2, px: 3 }} disabled={!canSave}>
+                <Button
+                    onClick={submit}
+                    variant="contained"
+                    sx={{ borderRadius: 2, px: 3 }}
+                    disabled={!canSave}
+                >
                     Save Changes
                 </Button>
             </DialogActions>

@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { authApi } from "./auth.api";
 import { authStorage, type User } from "./auth.storage";
+import {decodeJwt} from "./jwt";
 
 type AuthState = {
     user: User | null;
@@ -36,21 +37,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     );
     const [bootstrapping, setBootstrapping] = useState(true);
 
-    // ---------- LOGOUT ----------
     const logout = useCallback(() => {
         authStorage.clear();
         setUser(null);
         setAccessToken(null);
     }, []);
 
-    // ---------- LOGIN ----------
     const login = useCallback(async (username: string, password: string) => {
         const tokens = await authApi.login({ username, password });
 
+        const payload = decodeJwt(tokens.access_token);
+
         const user: User = {
-            id: username,
-            username,
-            email: username
+            id: payload?.sub ?? username,
+            username: payload?.preferred_username ?? username,
+            email: payload?.email ?? username
         };
 
         authStorage.setTokens(tokens.access_token, tokens.refresh_token);
@@ -60,7 +61,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAccessToken(tokens.access_token);
     }, []);
 
-    // ---------- REGISTER + AUTO LOGIN ----------
     const register = useCallback(
         async (
             username: string,
@@ -77,13 +77,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 last_name: lastName
             });
 
-            // login automat după register
-            await login(username, password);
         },
-        [login]
+        []
     );
 
-    // ---------- REFRESH TOKEN ----------
+
     const ensureFreshToken = useCallback(async () => {
         const current = authStorage.getAccessToken();
         if (current && (await authApi.validate(current))) {
@@ -107,7 +105,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
     }, [logout]);
 
-    // ---------- BOOTSTRAP (PAGE REFRESH) ----------
     useEffect(() => {
         const bootstrap = async () => {
             const token = authStorage.getAccessToken();

@@ -10,15 +10,17 @@ import {
     InputLabel,
     Select,
     MenuItem,
-    Stack
+    Stack,
+    Alert
 } from "@mui/material";
+import type { IdentityUser } from "../auth/auth.api";
 
 export type CreateTaskForm = {
-    projectId: string;
     title: string;
     description: string;
     difficulty: number;
     urgency: number;
+    assigneeId: string | null;
 };
 
 export function CreateTaskDialog({
@@ -26,28 +28,38 @@ export function CreateTaskDialog({
                                      onClose,
                                      onSubmit,
                                      taskData,
-                                     onTaskDataChange
+                                     onTaskDataChange,
+                                     users,
+                                     usersError
                                  }: {
     open: boolean;
     onClose: () => void;
     onSubmit: () => void;
     taskData: CreateTaskForm;
     onTaskDataChange: (data: CreateTaskForm) => void;
+    users: IdentityUser[];
+    usersError?: string;
 }) {
     return (
-        <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
-            <DialogTitle sx={{ fontWeight: 800, fontSize: "1.5rem" }}>Create New Task</DialogTitle>
+        <Dialog
+            open={open}
+            onClose={onClose}
+            maxWidth="sm"
+            fullWidth
+            PaperProps={{ sx: { borderRadius: 3 } }}
+        >
+            <DialogTitle sx={{ fontWeight: 800, fontSize: "1.5rem" }}>
+                Create New Task
+            </DialogTitle>
 
             <DialogContent>
-                <Stack spacing={3} sx={{ mt: 2 }}>
-                    <TextField
-                        label="Project ID (UUID)"
-                        value={taskData.projectId}
-                        onChange={(e) => onTaskDataChange({ ...taskData, projectId: e.target.value })}
-                        fullWidth
-                        required
-                    />
+                {usersError && (
+                    <Alert severity="warning" sx={{ mt: 2 }}>
+                        {usersError}
+                    </Alert>
+                )}
 
+                <Stack spacing={3} sx={{ mt: 2 }}>
                     <TextField
                         label="Task Title"
                         value={taskData.title}
@@ -67,10 +79,34 @@ export function CreateTaskDialog({
                     />
 
                     <FormControl fullWidth>
+                        <InputLabel>Assignee</InputLabel>
+                        <Select
+                            value={taskData.assigneeId ?? ""}
+                            label="Assignee"
+                            onChange={(e) =>
+                                onTaskDataChange({
+                                    ...taskData,
+                                    assigneeId: e.target.value ? String(e.target.value) : null
+                                })
+                            }
+                        >
+                            <MenuItem value="">Unassigned</MenuItem>
+                            {users.map((u) => (
+                                <MenuItem key={u.id} value={u.id}>
+                                    {u.username}
+                                    {u.email ? ` (${u.email})` : ""}
+                                </MenuItem>
+                            ))}
+                        </Select>
+                    </FormControl>
+
+                    <FormControl fullWidth>
                         <InputLabel>Difficulty</InputLabel>
                         <Select
                             value={taskData.difficulty}
-                            onChange={(e) => onTaskDataChange({ ...taskData, difficulty: Number(e.target.value) })}
+                            onChange={(e) =>
+                                onTaskDataChange({ ...taskData, difficulty: Number(e.target.value) })
+                            }
                             label="Difficulty"
                         >
                             {[1, 2, 3, 4, 5].map((n) => (
@@ -85,7 +121,9 @@ export function CreateTaskDialog({
                         <InputLabel>Urgency</InputLabel>
                         <Select
                             value={taskData.urgency}
-                            onChange={(e) => onTaskDataChange({ ...taskData, urgency: Number(e.target.value) })}
+                            onChange={(e) =>
+                                onTaskDataChange({ ...taskData, urgency: Number(e.target.value) })
+                            }
                             label="Urgency"
                         >
                             {[1, 2, 3, 4, 5].map((n) => (
