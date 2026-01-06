@@ -1,6 +1,6 @@
 import React from "react";
 import { Box, Paper, Stack, Typography, Chip, Fade } from "@mui/material";
-import {TaskCard} from "./TaskCard"
+import { TaskCard } from "./TaskCard";
 import type { Task } from "../tasks/types";
 
 export function KanbanColumn({
@@ -41,7 +41,13 @@ export function KanbanColumn({
 
                 <Stack spacing={2}>
                     {tasks.map((task, idx) => (
-                        <TaskCard key={task.id} task={task} onEditClick={onTaskEdit} animationDelay={idx * 40} borderColor={taskBorderColor} />
+                        <TaskCard
+                            key={task.id}
+                            task={task}
+                            onEditClick={onTaskEdit}
+                            animationDelay={idx * 40}
+                            borderColor={taskBorderColor}
+                        />
                     ))}
                 </Stack>
             </Box>

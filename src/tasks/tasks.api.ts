@@ -30,9 +30,5 @@ export const tasksApi = {
 
     unassign(id: string): Promise<Task> {
         return http.put<Task>(`${TASKS_BASE}/${id}/unassign`, {});
-    },
-
-    delete(id: string): Promise<void> {
-        return http.delete<void>(`${TASKS_BASE}/${id}`);
     }
 };

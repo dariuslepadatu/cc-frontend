@@ -1,7 +1,22 @@
 import React from "react";
-import { Card, CardContent, Box, Typography, IconButton, Stack, Chip, Avatar, Zoom } from "@mui/material";
+import { Card, CardContent, Box, Typography, IconButton, Stack, Chip, Zoom } from "@mui/material";
 import { MoreVert } from "@mui/icons-material";
 import type { Task } from "../tasks/types";
+
+function statusLabel(status: Task["status"]) {
+    switch (status) {
+        case "NEASIGNAT":
+            return "Neasignat";
+        case "IN_PROGRES":
+            return "In progres";
+        case "IN_REVIZUIRE":
+            return "In revizuire";
+        case "TERMINAT":
+            return "Terminat";
+        default:
+            return status;
+    }
+}
 
 export function TaskCard({
                              task,
@@ -14,19 +29,6 @@ export function TaskCard({
     animationDelay: number;
     borderColor: string;
 }) {
-    const getPriorityColor = (priority: string) => {
-        switch (priority) {
-            case "HIGH":
-                return "error";
-            case "MEDIUM":
-                return "warning";
-            case "LOW":
-                return "success";
-            default:
-                return "default";
-        }
-    };
-
     return (
         <Zoom in timeout={250 + animationDelay}>
             <Card
@@ -57,25 +59,14 @@ export function TaskCard({
                         </IconButton>
                     </Box>
 
-                    {task.description && (
-                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2, lineHeight: 1.6 }}>
-                            {task.description}
-                        </Typography>
-                    )}
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2, lineHeight: 1.6 }}>
+                        {task.description}
+                    </Typography>
 
                     <Stack direction="row" spacing={1} flexWrap="wrap">
-                        <Chip label={task.priority} size="small" color={getPriorityColor(task.priority) as any} sx={{ fontWeight: 800 }} />
-                        {task.assigneeUsername && (
-                            <Chip
-                                label={task.assigneeUsername}
-                                size="small"
-                                avatar={
-                                    <Avatar sx={{ bgcolor: "secondary.main", width: 24, height: 24 }}>
-                                        {task.assigneeUsername.charAt(0).toUpperCase()}
-                                    </Avatar>
-                                }
-                            />
-                        )}
+                        <Chip label={statusLabel(task.status)} size="small" sx={{ fontWeight: 800 }} />
+                        <Chip label={`Difficulty: ${task.difficulty}`} size="small" />
+                        <Chip label={`Urgency: ${task.urgency}`} size="small" />
                     </Stack>
                 </CardContent>
             </Card>

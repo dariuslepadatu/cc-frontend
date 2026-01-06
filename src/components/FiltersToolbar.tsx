@@ -1,7 +1,7 @@
 import React from "react";
 import { Paper, TextField, InputAdornment, FormControl, InputLabel, Select, MenuItem } from "@mui/material";
 import { Search, FilterList } from "@mui/icons-material";
-import type { Task } from "../tasks/types";
+import type { TaskStatus } from "../tasks/types";
 
 export function FiltersToolbar({
                                    searchQuery,
@@ -11,8 +11,8 @@ export function FiltersToolbar({
                                }: {
     searchQuery: string;
     onSearchChange: (value: string) => void;
-    statusFilter: "ALL" | Task["status"];
-    onStatusFilterChange: (value: "ALL" | Task["status"]) => void;
+    statusFilter: "ALL" | TaskStatus;
+    onStatusFilterChange: (value: "ALL" | TaskStatus) => void;
 }) {
     return (
         <Paper
@@ -41,7 +41,7 @@ export function FiltersToolbar({
                 }}
             />
 
-            <FormControl sx={{ minWidth: 180 }}>
+            <FormControl sx={{ minWidth: 220 }}>
                 <InputLabel>Filter Status</InputLabel>
                 <Select
                     value={statusFilter}
@@ -50,9 +50,10 @@ export function FiltersToolbar({
                     startAdornment={<FilterList sx={{ ml: 1, mr: -0.5 }} />}
                 >
                     <MenuItem value="ALL">All Tasks</MenuItem>
-                    <MenuItem value="TODO">To Do</MenuItem>
-                    <MenuItem value="IN_PROGRESS">In Progress</MenuItem>
-                    <MenuItem value="DONE">Done</MenuItem>
+                    <MenuItem value="NEASIGNAT">Neasignat</MenuItem>
+                    <MenuItem value="IN_PROGRES">In progres</MenuItem>
+                    <MenuItem value="IN_REVIZUIRE">In revizuire</MenuItem>
+                    <MenuItem value="TERMINAT">Terminat</MenuItem>
                 </Select>
             </FormControl>
         </Paper>
