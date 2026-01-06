@@ -19,7 +19,15 @@ export default function RegisterPage() {
     const nav = useNavigate();
     const { register } = useAuth();
 
-    const [form, setForm] = useState({ username: "", email: "", password: "", confirmPassword: "" });
+    const [form, setForm] = useState({
+        username: "",
+        firstName: "",
+        lastName: "",
+        email: "",
+        password: "",
+        confirmPassword: ""
+    });
+
     const [showPassword, setShowPassword] = useState(false);
 
     const [isLoading, setIsLoading] = useState(false);
@@ -38,7 +46,7 @@ export default function RegisterPage() {
 
         setIsLoading(true);
         try {
-            await register(form.username, form.email, form.password);
+            await register(form.username, form.email, form.password, form.firstName, form.lastName);
             setSuccess(true);
             setTimeout(() => nav("/dashboard", { replace: true }), 800);
         } catch (err) {
@@ -86,6 +94,23 @@ export default function RegisterPage() {
 
                         <form onSubmit={onSubmit}>
                             <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                                <TextField
+                                    label="First name"
+                                    value={form.firstName}
+                                    onChange={onChange("firstName")}
+                                    required
+                                    fullWidth
+                                    disabled={isLoading}
+                                />
+
+                                <TextField
+                                    label="Last name"
+                                    value={form.lastName}
+                                    onChange={onChange("lastName")}
+                                    required
+                                    fullWidth
+                                    disabled={isLoading}
+                                />
                                 <TextField label="Username" value={form.username} onChange={onChange("username")} required fullWidth disabled={isLoading} />
                                 <TextField label="Email Address" type="email" value={form.email} onChange={onChange("email")} required fullWidth disabled={isLoading} />
                                 <TextField

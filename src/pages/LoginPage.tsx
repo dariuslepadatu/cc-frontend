@@ -19,7 +19,7 @@ export default function LoginPage() {
     const nav = useNavigate();
     const { login } = useAuth();
 
-    const [email, setEmail] = useState("");
+    const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
 
     const [showPassword, setShowPassword] = useState(false);
@@ -31,7 +31,7 @@ export default function LoginPage() {
         setError("");
         setIsLoading(true);
         try {
-            await login(email, password);
+            await login(username, password);
             nav("/dashboard", { replace: true });
         } catch (err) {
             setError(err instanceof Error ? err.message : "Login failed");
@@ -74,10 +74,10 @@ export default function LoginPage() {
                         <form onSubmit={onSubmit}>
                             <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
                                 <TextField
-                                    label="Email Address"
-                                    type="email"
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
+                                    label="Username"
+                                    type="Username"
+                                    value={username}
+                                    onChange={(e) => setUsername(e.target.value)}
                                     required
                                     disabled={isLoading}
                                     fullWidth

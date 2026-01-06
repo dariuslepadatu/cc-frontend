@@ -7,14 +7,23 @@ export type AuthResponse = {
     user: User;
 };
 
-export type RegisterRequest = { username: string; email: string; password: string };
-export type LoginRequest = { email: string; password: string };
+export type RegisterRequest = {
+    username: string;
+    email: string;
+    password: string;
+    first_name: string;
+    last_name: string;
+};
+export type LoginRequest = { username: string; password: string };
 
 const AUTH_BASE = import.meta.env.VITE_AUTH_BASE ?? "/auth";
 
 export const authApi = {
     login(req: LoginRequest) {
-        return http.post<AuthResponse>(`${AUTH_BASE}/login`, { ...req, email: req.email.toLowerCase() });
+        return http.post<AuthResponse>(`${AUTH_BASE}/login`, {
+            username: req.username.trim(),
+            password: req.password
+        });
     },
     register(req: RegisterRequest) {
         return http.post<AuthResponse>(`${AUTH_BASE}/register`, { ...req, email: req.email.toLowerCase() });

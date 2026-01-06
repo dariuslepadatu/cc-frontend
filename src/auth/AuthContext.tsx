@@ -7,7 +7,13 @@ type AuthState = {
     accessToken: string | null;
     isAuthenticated: boolean;
     login(email: string, password: string): Promise<void>;
-    register(username: string, email: string, password: string): Promise<void>;
+    register(
+        username: string,
+        email: string,
+        password: string,
+        firstName: string,
+        lastName: string
+    ): Promise<void>;
     logout(): void;
     ensureFreshToken(): Promise<string | null>;
 };
@@ -24,19 +30,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAccessToken(null);
     }, []);
 
-    const login = useCallback(async (email: string, password: string) => {
-        const res = await authApi.login({ email, password });
+    const login = useCallback(async (username: string, password: string) => {
+        const res = await authApi.login({ username, password });
         authStorage.setSession(res);
         setUser(res.user);
         setAccessToken(res.access_token);
     }, []);
 
-    const register = useCallback(async (username: string, email: string, password: string) => {
-        const res = await authApi.register({ username, email, password });
-        authStorage.setSession(res);
-        setUser(res.user);
-        setAccessToken(res.access_token);
-    }, []);
+    const register = useCallback(
+        async (username: string, email: string, password: string, firstName: string, lastName: string) => {
+            const res = await authApi.register({
+                username,
+                email,
+                password,
+                first_name: firstName,
+                last_name: lastName
+            });
+
+            authStorage.setSession(res);
+            setUser(res.user);
+            setAccessToken(res.access_token);
+        },
+        []
+    );
 
     const ensureFreshToken = useCallback(async () => {
         const currentAccess = authStorage.getAccessToken();
