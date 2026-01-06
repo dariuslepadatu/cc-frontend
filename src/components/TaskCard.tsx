@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Card, CardContent, Box, Typography, IconButton, Stack, Chip, Zoom } from "@mui/material";
 import { MoreVert } from "@mui/icons-material";
 import { Draggable } from "@hello-pangea/dnd";
 import type { Task } from "../tasks/types";
+import type { IdentityUser } from "../auth/auth.api";
 
 function statusLabel(status: Task["status"]) {
     switch (status) {
@@ -19,19 +20,37 @@ function statusLabel(status: Task["status"]) {
     }
 }
 
+function userLabel(u: IdentityUser) {
+    const full = `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim();
+    return full || u.username || "Unknown";
+}
+
 export function TaskCard({
                              task,
                              index,
                              onEditClick,
                              animationDelay,
-                             borderColor
+                             borderColor,
+                             users,
+                             usersLoaded
                          }: {
     task: Task;
     index: number;
     onEditClick: (task: Task) => void;
     animationDelay: number;
     borderColor: string;
+    users: IdentityUser[];
+    usersLoaded: boolean;
 }) {
+    const assigneeText = useMemo(() => {
+        if (!task.assigneeId) return null;
+
+        if (!usersLoaded) return "Loading…";
+
+        const u = users.find((x) => x.id === task.assigneeId);
+        return u ? userLabel(u) : "Unknown user";
+    }, [task.assigneeId, users, usersLoaded]);
+
     return (
         <Draggable draggableId={task.id} index={index}>
             {(provided, snapshot) => (
@@ -81,7 +100,7 @@ export function TaskCard({
                                 <Chip label={statusLabel(task.status)} size="small" sx={{ fontWeight: 800 }} />
                                 <Chip label={`Difficulty: ${task.difficulty}`} size="small" />
                                 <Chip label={`Urgency: ${task.urgency}`} size="small" />
-                                {task.assigneeId && <Chip label={`Assignee: ${task.assigneeId.slice(0, 8)}…`} size="small" />}
+                                {assigneeText && <Chip label={`Assignee: ${assigneeText}`} size="small" />}
                             </Stack>
                         </CardContent>
                     </Card>

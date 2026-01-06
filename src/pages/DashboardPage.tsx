@@ -9,7 +9,6 @@ import { tasksApi } from "../tasks/tasks.api";
 import type { Task, TaskStatus } from "../tasks/types";
 
 import { AppHeader } from "../components/AppHeader";
-import { StatisticsCards } from "../components/StatisticsCards";
 import { FiltersToolbar } from "../components/FiltersToolbar";
 import { KanbanColumn } from "../components/KanbanColumn";
 import { CreateTaskDialog, type CreateTaskForm } from "../components/CreateTaskDialog";
@@ -19,6 +18,19 @@ const DEFAULT_PROJECT_ID = "00000000-0000-0000-0000-000000000001";
 
 function isTaskStatus(v: string): v is TaskStatus {
     return v === "NEASIGNAT" || v === "IN_PROGRES" || v === "IN_REVIZUIRE" || v === "TERMINAT";
+}
+
+function validateForSubmit(title: string, description: string, difficulty: number, urgency: number) {
+    const t = title.trim();
+    const d = description.trim();
+
+    if (!t) return "Title is required.";
+    if (t.length < 3) return "Title must be at least 3 characters.";
+    if (!d) return "Description is required.";
+    if (d.length < 5) return "Description must be at least 5 characters.";
+    if (difficulty < 1 || difficulty > 5) return "Difficulty must be between 1 and 5.";
+    if (urgency < 1 || urgency > 5) return "Urgency must be between 1 and 5.";
+    return null;
 }
 
 export default function DashboardPage() {
@@ -36,6 +48,7 @@ export default function DashboardPage() {
 
     const [users, setUsers] = useState<IdentityUser[]>([]);
     const [usersError, setUsersError] = useState<string>("");
+    const [usersLoaded, setUsersLoaded] = useState(false);
 
     const [newTask, setNewTask] = useState<CreateTaskForm>({
         title: "",
@@ -61,13 +74,18 @@ export default function DashboardPage() {
 
     const loadUsers = async () => {
         if (!accessToken) return;
+
         setUsersError("");
+        setUsersLoaded(false);
+
         try {
             const res = await authApi.getUsers(accessToken);
             setUsers(Array.isArray(res.users) ? res.users : []);
         } catch (e) {
             setUsers([]);
             setUsersError(e instanceof Error ? e.message : "Failed to load users");
+        } finally {
+            setUsersLoaded(true);
         }
     };
 
@@ -79,10 +97,9 @@ export default function DashboardPage() {
 
     useEffect(() => {
         if (!accessToken) return;
-        if (!createOpen && !editing) return;
         loadUsers();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [accessToken, createOpen, Boolean(editing)]);
+    }, [accessToken]);
 
     const filtered = useMemo(() => {
         const q = searchQuery.toLowerCase();
@@ -104,15 +121,6 @@ export default function DashboardPage() {
         [filtered]
     );
 
-    const stats = useMemo(
-        () => ({
-            total: tasks.length,
-            inProgress: tasks.filter((t) => t.status === "IN_PROGRES").length,
-            completed: tasks.filter((t) => t.status === "TERMINAT").length
-        }),
-        [tasks]
-    );
-
     const openEdit = async (t: Task) => {
         try {
             const full = await tasksApi.getById(t.id);
@@ -123,11 +131,17 @@ export default function DashboardPage() {
     };
 
     const createTask = async () => {
+        const err = validateForSubmit(newTask.title, newTask.description, newTask.difficulty, newTask.urgency);
+        if (err) {
+            setToast(err);
+            return;
+        }
+
         try {
             const created = await tasksApi.create({
                 projectId: DEFAULT_PROJECT_ID,
-                title: newTask.title,
-                description: newTask.description,
+                title: newTask.title.trim(),
+                description: newTask.description.trim(),
                 difficulty: newTask.difficulty,
                 urgency: newTask.urgency
             });
@@ -155,10 +169,16 @@ export default function DashboardPage() {
     }) => {
         if (!editing) return;
 
+        const err = validateForSubmit(patch.title, patch.description, patch.difficulty, patch.urgency);
+        if (err) {
+            setToast(err);
+            return;
+        }
+
         try {
             await tasksApi.updateDetails(editing.id, {
-                title: patch.title,
-                description: patch.description,
+                title: patch.title.trim(),
+                description: patch.description.trim(),
                 difficulty: patch.difficulty,
                 urgency: patch.urgency
             });
@@ -167,11 +187,16 @@ export default function DashboardPage() {
             const nextAssignee = patch.assigneeId ?? null;
 
             if (prevAssignee !== nextAssignee) {
-                if (nextAssignee) await tasksApi.assign(editing.id, nextAssignee);
-                else await tasksApi.unassign(editing.id);
+                if (nextAssignee) {
+                    await tasksApi.assign(editing.id, nextAssignee);
+                } else {
+                    await tasksApi.unassign(editing.id);
+                    await tasksApi.setStatus(editing.id, "NEASIGNAT");
+                }
             }
 
-            if (editing.status !== patch.status) {
+            const didUnassign = prevAssignee !== nextAssignee && !nextAssignee;
+            if (!didUnassign && editing.status !== patch.status) {
                 await tasksApi.setStatus(editing.id, patch.status);
             }
 
@@ -218,7 +243,6 @@ export default function DashboardPage() {
 
         try {
             setTasks(prev.map((t) => (t.id === draggableId ? { ...t, status: toId } : t)));
-
             await applyTransition(draggableId, toId);
             await loadTasks();
         } catch (e) {
@@ -241,8 +265,6 @@ export default function DashboardPage() {
             <AppHeader user={user} onLogout={logout} />
 
             <Container maxWidth="xl" sx={{ py: 4 }}>
-                <StatisticsCards totalTasks={stats.total} inProgressTasks={stats.inProgress} completedTasks={stats.completed} />
-
                 <FiltersToolbar
                     searchQuery={searchQuery}
                     onSearchChange={setSearchQuery}
@@ -271,6 +293,8 @@ export default function DashboardPage() {
                                     iconColor="#64748b"
                                     animationDelay={250}
                                     taskBorderColor="linear-gradient(90deg, #94a3b8 0%, #64748b 100%)"
+                                    users={users}
+                                    usersLoaded={usersLoaded}
                                 />
                             </Grid>
 
@@ -287,6 +311,8 @@ export default function DashboardPage() {
                                     chipColor="primary"
                                     animationDelay={350}
                                     taskBorderColor="linear-gradient(90deg, #0ea5e9 0%, #06b6d4 100%)"
+                                    users={users}
+                                    usersLoaded={usersLoaded}
                                 />
                             </Grid>
 
@@ -303,6 +329,8 @@ export default function DashboardPage() {
                                     chipColor="warning"
                                     animationDelay={450}
                                     taskBorderColor="linear-gradient(90deg, #f59e0b 0%, #fb7185 100%)"
+                                    users={users}
+                                    usersLoaded={usersLoaded}
                                 />
                             </Grid>
 
@@ -319,6 +347,8 @@ export default function DashboardPage() {
                                     chipColor="success"
                                     animationDelay={550}
                                     taskBorderColor="linear-gradient(90deg, #10b981 0%, #059669 100%)"
+                                    users={users}
+                                    usersLoaded={usersLoaded}
                                 />
                             </Grid>
                         </Grid>

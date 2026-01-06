@@ -16,6 +16,24 @@ import {
 import type { Task, TaskStatus } from "../tasks/types";
 import type { IdentityUser } from "../auth/auth.api";
 
+function validateEdit(t: Task) {
+    const title = t.title.trim();
+    const description = (t.description ?? "").trim();
+
+    const errors: Partial<Record<"title" | "description" | "difficulty" | "urgency", string>> = {};
+
+    if (!title) errors.title = "Title is required.";
+    else if (title.length < 3) errors.title = "Title must be at least 3 characters.";
+
+    if (!description) errors.description = "Description is required.";
+    else if (description.length < 5) errors.description = "Description must be at least 5 characters.";
+
+    if (t.difficulty < 1 || t.difficulty > 5) errors.difficulty = "Difficulty must be between 1 and 5.";
+    if (t.urgency < 1 || t.urgency > 5) errors.urgency = "Urgency must be between 1 and 5.";
+
+    return { ok: Object.keys(errors).length === 0, errors };
+}
+
 export function EditTaskDialog({
                                    open,
                                    task,
@@ -39,36 +57,24 @@ export function EditTaskDialog({
     }) => void;
 }) {
     const [local, setLocal] = useState<Task | null>(task);
-    const [error, setError] = useState<string>("");
+    const [touched, setTouched] = useState(false);
 
     useEffect(() => {
         setLocal(task);
-        setError("");
+        setTouched(false);
     }, [task]);
 
-    const canSave = useMemo(() => {
-        return Boolean(
-            local &&
-            local.title.trim().length > 0 &&
-            local.description.trim().length > 0 &&
-            local.difficulty >= 1 &&
-            local.difficulty <= 5 &&
-            local.urgency >= 1 &&
-            local.urgency <= 5
-        );
-    }, [local]);
+    const validation = useMemo(() => (local ? validateEdit(local) : { ok: false, errors: {} }), [local]);
+    const canSave = Boolean(local && validation.ok);
 
     const submit = () => {
+        setTouched(true);
         if (!local) return;
-
-        if (!canSave) {
-            setError("Please fill in all required fields. Difficulty/Urgency must be between 1 and 5.");
-            return;
-        }
+        if (!validation.ok) return;
 
         onSave({
-            title: local.title,
-            description: local.description,
+            title: local.title.trim(),
+            description: (local.description ?? "").trim(),
             difficulty: local.difficulty,
             urgency: local.urgency,
             status: local.status,
@@ -77,26 +83,19 @@ export function EditTaskDialog({
     };
 
     return (
-        <Dialog
-            open={open}
-            onClose={onClose}
-            maxWidth="sm"
-            fullWidth
-            PaperProps={{ sx: { borderRadius: 3 } }}
-        >
-            <DialogTitle sx={{ fontWeight: 800, fontSize: "1.5rem" }}>
-                Edit Task
-            </DialogTitle>
+        <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+            <DialogTitle sx={{ fontWeight: 800, fontSize: "1.5rem" }}>Edit Task</DialogTitle>
 
             <DialogContent>
-                {error && (
-                    <Alert severity="error" sx={{ mt: 2 }}>
-                        {error}
-                    </Alert>
-                )}
                 {usersError && (
                     <Alert severity="warning" sx={{ mt: 2 }}>
                         {usersError}
+                    </Alert>
+                )}
+
+                {touched && local && !validation.ok && (
+                    <Alert severity="error" sx={{ mt: 2 }}>
+                        Please fix the highlighted fields.
                     </Alert>
                 )}
 
@@ -108,6 +107,8 @@ export function EditTaskDialog({
                             onChange={(e) => setLocal({ ...local, title: e.target.value })}
                             fullWidth
                             required
+                            error={Boolean(touched && validation.errors.title)}
+                            helperText={touched ? validation.errors.title : ""}
                         />
 
                         <TextField
@@ -118,6 +119,8 @@ export function EditTaskDialog({
                             required
                             multiline
                             rows={4}
+                            error={Boolean(touched && validation.errors.description)}
+                            helperText={touched ? validation.errors.description : ""}
                         />
 
                         <FormControl fullWidth>
@@ -138,25 +141,26 @@ export function EditTaskDialog({
                             <InputLabel>Assignee</InputLabel>
                             <Select
                                 value={local.assigneeId ?? ""}
-                                onChange={(e) =>
-                                    setLocal({
-                                        ...local,
-                                        assigneeId: e.target.value ? String(e.target.value) : null
-                                    })
-                                }
+                                onChange={(e) => setLocal({ ...local, assigneeId: e.target.value ? String(e.target.value) : null })}
                                 label="Assignee"
                             >
                                 <MenuItem value="">Unassigned</MenuItem>
-                                {users.map((u) => (
-                                    <MenuItem key={u.id} value={u.id}>
-                                        {u.username}
-                                        {u.email ? ` (${u.email})` : ""}
+                                {users.length === 0 ? (
+                                    <MenuItem value="" disabled>
+                                        {usersError ? "Users unavailable" : "Loading users…"}
                                     </MenuItem>
-                                ))}
+                                ) : (
+                                    users.map((u) => (
+                                        <MenuItem key={u.id} value={u.id}>
+                                            {`${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || u.username}
+                                            {u.email ? ` (${u.email})` : ""}
+                                        </MenuItem>
+                                    ))
+                                )}
                             </Select>
                         </FormControl>
 
-                        <FormControl fullWidth>
+                        <FormControl fullWidth error={Boolean(touched && validation.errors.difficulty)}>
                             <InputLabel>Difficulty</InputLabel>
                             <Select
                                 value={local.difficulty}
@@ -171,7 +175,7 @@ export function EditTaskDialog({
                             </Select>
                         </FormControl>
 
-                        <FormControl fullWidth>
+                        <FormControl fullWidth error={Boolean(touched && validation.errors.urgency)}>
                             <InputLabel>Urgency</InputLabel>
                             <Select
                                 value={local.urgency}
@@ -193,12 +197,7 @@ export function EditTaskDialog({
                 <Button onClick={onClose} sx={{ borderRadius: 2 }}>
                     Cancel
                 </Button>
-                <Button
-                    onClick={submit}
-                    variant="contained"
-                    sx={{ borderRadius: 2, px: 3 }}
-                    disabled={!canSave}
-                >
+                <Button onClick={submit} variant="contained" sx={{ borderRadius: 2, px: 3 }} disabled={!canSave}>
                     Save Changes
                 </Button>
             </DialogActions>

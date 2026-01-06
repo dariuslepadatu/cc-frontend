@@ -3,6 +3,7 @@ import { Box, Paper, Stack, Typography, Chip, Fade } from "@mui/material";
 import { Droppable } from "@hello-pangea/dnd";
 import { TaskCard } from "./TaskCard";
 import type { Task } from "../tasks/types";
+import type { IdentityUser } from "../auth/auth.api";
 
 export function KanbanColumn({
                                  droppableId,
@@ -15,7 +16,9 @@ export function KanbanColumn({
                                  iconColor,
                                  chipColor = "default",
                                  animationDelay,
-                                 taskBorderColor
+                                 taskBorderColor,
+                                 users,
+                                 usersLoaded
                              }: {
     droppableId: string;
     title: string;
@@ -28,6 +31,8 @@ export function KanbanColumn({
     chipColor?: "default" | "primary" | "secondary" | "error" | "info" | "success" | "warning";
     animationDelay: number;
     taskBorderColor: string;
+    users: IdentityUser[];
+    usersLoaded: boolean;
 }) {
     return (
         <Fade in timeout={animationDelay}>
@@ -71,6 +76,8 @@ export function KanbanColumn({
                                     onEditClick={onTaskEdit}
                                     animationDelay={idx * 40}
                                     borderColor={taskBorderColor}
+                                    users={users}
+                                    usersLoaded={usersLoaded}
                                 />
                             ))}
                             {provided.placeholder}

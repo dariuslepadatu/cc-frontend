@@ -17,7 +17,10 @@ export type IdentityUser = {
     id: string;
     username: string;
     email?: string;
+    firstName?: string;
+    lastName?: string;
 };
+
 
 const AUTH_BASE = import.meta.env.VITE_AUTH_BASE ?? "/auth";
 
