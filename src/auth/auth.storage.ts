@@ -1,4 +1,8 @@
-export type User = { id: string; username: string; email: string };
+export type User = {
+    id: string;
+    username: string;
+    email: string;
+};
 
 const KEYS = {
     access: "access_token",
@@ -10,9 +14,11 @@ export const authStorage = {
     getAccessToken(): string | null {
         return localStorage.getItem(KEYS.access);
     },
+
     getRefreshToken(): string | null {
         return localStorage.getItem(KEYS.refresh);
     },
+
     getUser(): User | null {
         const raw = localStorage.getItem(KEYS.user);
         if (!raw) return null;
@@ -22,11 +28,18 @@ export const authStorage = {
             return null;
         }
     },
-    setSession(payload: { access_token: string; refresh_token: string; user: User }) {
-        localStorage.setItem(KEYS.access, payload.access_token);
-        localStorage.setItem(KEYS.refresh, payload.refresh_token);
-        localStorage.setItem(KEYS.user, JSON.stringify(payload.user));
+
+    setTokens(accessToken: string, refreshToken?: string) {
+        localStorage.setItem(KEYS.access, accessToken);
+        if (refreshToken) {
+            localStorage.setItem(KEYS.refresh, refreshToken);
+        }
     },
+
+    setUser(user: User) {
+        localStorage.setItem(KEYS.user, JSON.stringify(user));
+    },
+
     clear() {
         localStorage.removeItem(KEYS.access);
         localStorage.removeItem(KEYS.refresh);

@@ -28,7 +28,15 @@ export function EditTaskDialog({
             if (!accessToken) return;
             try {
                 const res = await authApi.getUsers(accessToken);
-                setUsers(res.users ?? []);
+
+                setUsers(
+                    (res.usernames ?? []).map((u) => ({
+                        id: u,
+                        username: u,
+                        email: u
+                    }))
+                );
+
             } catch {
                 setUsers([]);
             }
